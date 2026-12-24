@@ -1,0 +1,176 @@
+{%- comment -%}
+  FAQ accordion with FAQPage structured data.
+  Uses native <details>, so it works without JavaScript.
+{%- endcomment -%}
+
+{%- style -%}
+  #shopify-section-{{ section.id }} .wdj-faq {
+    max-width: {{ section.settings.max_width }}px;
+    margin: 0 auto;
+    padding: {{ section.settings.padding }}px 20px;
+  }
+{%- endstyle -%}
+
+<div class="wdj-faq">
+  {%- if section.settings.heading != blank -%}
+    <h2 class="wdj-faq__heading">{{ section.settings.heading | escape }}</h2>
+  {%- endif -%}
+
+  {%- for block in section.blocks -%}
+    {%- if block.settings.question != blank -%}
+      <details
+        class="wdj-faq__item"
+        {% if forloop.first and section.settings.open_first %}
+          open
+        {% endif %}
+        {{ block.shopify_attributes }}
+      >
+        <summary class="wdj-faq__question">{{ block.settings.question | escape }}</summary>
+        <div class="wdj-faq__answer rte">{{ block.settings.answer }}</div>
+      </details>
+    {%- endif -%}
+  {%- endfor -%}
+</div>
+
+{%- if section.settings.schema and section.blocks.size > 0 -%}
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        {%- assign first = true -%}
+        {%- for block in section.blocks -%}
+          {%- if block.settings.question != blank and block.settings.answer != blank -%}
+            {%- unless first -%},{%- endunless -%}
+            {%- assign first = false -%}
+            {
+              "@type": "Question",
+              "name": {{ block.settings.question | json }},
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": {{ block.settings.answer | json }}
+              }
+            }
+          {%- endif -%}
+        {%- endfor -%}
+      ]
+    }
+  </script>
+{%- endif -%}
+
+{% stylesheet %}
+  .wdj-faq__heading {
+    margin: 0 0 24px;
+    text-align: center;
+  }
+
+  .wdj-faq__item {
+    border-bottom: 1px solid rgb(0 0 0 / 0.12);
+  }
+
+  .wdj-faq__question {
+    position: relative;
+    padding: 18px 36px 18px 0;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .wdj-faq__question::-webkit-details-marker {
+    display: none;
+  }
+
+  .wdj-faq__question::after {
+    content: '+';
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 1;
+  }
+
+  .wdj-faq__item[open] .wdj-faq__question::after {
+    content: '\2212';
+  }
+
+  .wdj-faq__answer {
+    padding: 0 36px 18px 0;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "FAQ",
+  "tag": "section",
+  "class": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Heading",
+      "default": "Frequently asked questions"
+    },
+    {
+      "type": "checkbox",
+      "id": "open_first",
+      "label": "Open the first question",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "schema",
+      "label": "Add FAQ structured data",
+      "info": "Turn off if another FAQ on the same page already adds it.",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "max_width",
+      "label": "Content width",
+      "min": 600,
+      "max": 1200,
+      "step": 50,
+      "unit": "px",
+      "default": 800
+    },
+    {
+      "type": "range",
+      "id": "padding",
+      "label": "Top and bottom padding",
+      "min": 0,
+      "max": 100,
+      "step": 4,
+      "unit": "px",
+      "default": 48
+    }
+  ],
+  "blocks": [
+    {
+      "type": "question",
+      "name": "Question",
+      "settings": [
+        {
+          "type": "text",
+          "id": "question",
+          "label": "Question",
+          "default": "How long does shipping take?"
+        },
+        {
+          "type": "richtext",
+          "id": "answer",
+          "label": "Answer",
+          "default": "<p>Write the answer here.</p>"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "FAQ",
+      "blocks": [{ "type": "question" }, { "type": "question" }, { "type": "question" }]
+    }
+  ]
+}
+{% endschema %}

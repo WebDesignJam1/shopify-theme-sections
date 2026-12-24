@@ -1,0 +1,194 @@
+{%- comment -%}
+  Free shipping progress bar.
+  Rendered by Liquid first, then refreshed from /cart.js when the cart changes.
+{%- endcomment -%}
+
+{%- liquid
+  assign goal = section.settings.goal | times: 100
+  assign total = cart.total_price
+  assign left = goal | minus: total | at_least: 0
+  assign percent = 100
+  if goal > 0
+    assign percent = total | times: 100 | divided_by: goal | at_most: 100
+  endif
+  assign amount = left | money
+  assign progress_text = section.settings.progress_text | escape | replace: '[amount]', amount
+-%}
+
+{%- if goal > 0 -%}
+  <wdj-shipping-bar
+    class="wdj-shipping-bar"
+    data-goal="{{ goal }}"
+    data-money-format="{{ shop.money_format | escape }}"
+    data-progress-text="{{ section.settings.progress_text | escape }}"
+    data-done-text="{{ section.settings.done_text | escape }}"
+    style="--bar-bg: {{ section.settings.background }}; --bar-text: {{ section.settings.text }}; --bar-fill: {{ section.settings.fill }};"
+  >
+    <p class="wdj-shipping-bar__text" role="status">
+      {%- if left > 0 -%}
+        {{ progress_text }}
+      {%- else -%}
+        {{ section.settings.done_text | escape }}
+      {%- endif -%}
+    </p>
+    <progress
+      class="wdj-shipping-bar__progress"
+      max="100"
+      value="{{ percent }}"
+      aria-label="{{ section.settings.done_text | escape }}"
+    ></progress>
+  </wdj-shipping-bar>
+{%- endif -%}
+
+{% stylesheet %}
+  .wdj-shipping-bar {
+    display: block;
+    padding: 10px 20px 12px;
+    background: var(--bar-bg);
+    color: var(--bar-text);
+    text-align: center;
+  }
+
+  .wdj-shipping-bar__text {
+    margin: 0 0 8px;
+    font-size: 14px;
+  }
+
+  .wdj-shipping-bar__progress {
+    display: block;
+    width: min(360px, 100%);
+    height: 6px;
+    margin: 0 auto;
+    overflow: hidden;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(128 128 128 / 0.3);
+    appearance: none;
+  }
+
+  .wdj-shipping-bar__progress::-webkit-progress-bar {
+    background: rgb(128 128 128 / 0.3);
+  }
+
+  .wdj-shipping-bar__progress::-webkit-progress-value {
+    background: var(--bar-fill);
+    transition: width 0.3s ease;
+  }
+
+  .wdj-shipping-bar__progress::-moz-progress-bar {
+    background: var(--bar-fill);
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  if (!customElements.get('wdj-shipping-bar')) {
+    /* Same placeholders Shopify uses in shop.money_format. */
+    const formatMoney = (cents, format) => {
+      const number = (decimals, thousands, point) => {
+        const [whole, fraction] = (cents / 100).toFixed(decimals).split('.');
+        const grouped = whole.replace(/\B(?=(\d{3})+$)/g, thousands);
+        return fraction ? grouped + point + fraction : grouped;
+      };
+      const formats = {
+        amount: () => number(2, ',', '.'),
+        amount_no_decimals: () => number(0, ',', '.'),
+        amount_with_comma_separator: () => number(2, '.', ','),
+        amount_no_decimals_with_comma_separator: () => number(0, '.', ','),
+        amount_with_apostrophe_separator: () => number(2, "'", '.'),
+        amount_no_decimals_with_space_separator: () => number(0, ' ', ','),
+        amount_with_space_separator: () => number(2, ' ', ','),
+        amount_with_period_and_space_separator: () => number(2, ' ', '.'),
+      };
+      const text = format.replace(/\{\{\s*(\w+)\s*\}\}/, (match, key) => (formats[key] || formats.amount)());
+      return new DOMParser().parseFromString(text, 'text/html').body.textContent;
+    };
+
+    customElements.define(
+      'wdj-shipping-bar',
+      class extends HTMLElement {
+        connectedCallback() {
+          this.refresh = this.refresh.bind(this);
+          document.addEventListener('cart:updated', this.refresh);
+
+          /* Dawn and themes based on it publish cart changes through pubsub.js. */
+          if (typeof subscribe === 'function' && typeof PUB_SUB_EVENTS !== 'undefined') {
+            this.unsubscribe = subscribe(PUB_SUB_EVENTS.cartUpdate, this.refresh);
+          }
+        }
+
+        disconnectedCallback() {
+          document.removeEventListener('cart:updated', this.refresh);
+          if (this.unsubscribe) this.unsubscribe();
+        }
+
+        async refresh() {
+          const root = window.Shopify?.routes?.root || '/';
+          const response = await fetch(`${root}cart.js`, { headers: { Accept: 'application/json' } });
+          if (!response.ok) return;
+          this.render((await response.json()).total_price);
+        }
+
+        render(total) {
+          const goal = Number(this.dataset.goal);
+          const left = Math.max(0, goal - total);
+          this.querySelector('p').textContent = left
+            ? this.dataset.progressText.replace('[amount]', formatMoney(left, this.dataset.moneyFormat))
+            : this.dataset.doneText;
+          this.querySelector('progress').value = Math.min(100, Math.floor((total / goal) * 100));
+        }
+      }
+    );
+  }
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Free shipping bar",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "number",
+      "id": "goal",
+      "label": "Free shipping from",
+      "info": "In the store currency. Use the same amount as in Settings > Shipping and delivery.",
+      "default": 75
+    },
+    {
+      "type": "text",
+      "id": "progress_text",
+      "label": "Text before the goal",
+      "info": "[amount] is replaced with the amount left.",
+      "default": "Add [amount] more to get free shipping"
+    },
+    {
+      "type": "text",
+      "id": "done_text",
+      "label": "Text after the goal",
+      "default": "You have free shipping"
+    },
+    {
+      "type": "color",
+      "id": "background",
+      "label": "Background",
+      "default": "#111827"
+    },
+    {
+      "type": "color",
+      "id": "text",
+      "label": "Text",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "fill",
+      "label": "Progress",
+      "default": "#22c55e"
+    }
+  ],
+  "presets": [
+    {
+      "name": "Free shipping bar"
+    }
+  ]
+}
+{% endschema %}
